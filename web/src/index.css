@@ -6,9 +6,29 @@
   --green: #a8d84a;
   --lightblue: #bfeaf7;
   --text: #f2f7fb;
-  --muted: #7e96ab;
+  --muted: #9bb1c4; /* lightened from #7e96ab to clear WCAG AA on the cards */
   --danger: #ef5a78;
-  --radius: 18px;
+
+  /* Radius ramp */
+  --r-sm: 12px;
+  --r-md: 14px;
+  --r-lg: 18px;
+  --r-pill: 999px;
+  --radius: var(--r-lg); /* legacy alias — existing rules use var(--radius) */
+
+  /* Type scale (replaces ~12 ad-hoc inline sizes) */
+  --fs-display: 2.6rem;
+  --fs-h1: 1.5rem;
+  --fs-lead: 1.5rem;
+  --fs-md: 1.125rem;
+  --fs-body: 1rem;
+  --fs-sm: 0.875rem;
+  --fs-xs: 0.8125rem;
+  --fs-eyebrow: 0.72rem;
+
+  /* Surfaces */
+  --hairline: rgba(255, 255, 255, 0.06);
+  --scrim: rgba(0, 0, 0, 0.55);
 
   color-scheme: dark;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica,
@@ -52,6 +72,14 @@ body {
   gap: 16px;
 }
 
+/* The <main> landmark wraps the routed screen; preserve the column rhythm the
+   screens previously got directly from .app-shell. */
+.app-main {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
 h1,
 h2,
 h3 {
@@ -71,8 +99,15 @@ p {
 /* Generic card */
 .card {
   background: var(--card);
-  border-radius: var(--radius);
+  border-radius: var(--r-lg);
   padding: 18px;
+  border: 1px solid var(--hairline);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+
+/* Elevated hero surface (the sleep timer) */
+.card--hero {
+  background: linear-gradient(180deg, var(--card-2), var(--card));
 }
 
 /* Big tap targets — base button */
@@ -120,7 +155,8 @@ button:disabled {
 
 .btn-ghost {
   background: transparent;
-  color: var(--muted);
+  color: var(--text);
+  border: 1px solid var(--hairline);
 }
 
 /* Inputs */
@@ -141,6 +177,14 @@ input:focus,
 select:focus {
   outline: none;
   border-color: var(--cyan);
+}
+
+/* Visible keyboard focus for every interactive element (WCAG 2.4.7). */
+:where(a, button, [role='button']):focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
 }
 
 label {
@@ -186,6 +230,7 @@ label {
 .segmented button.active {
   background: var(--cyan);
   color: var(--bg);
+  font-weight: 800; /* non-color cue for the selected segment */
 }
 
 /* ===== Phase C — circular timer + edit modal ===== */
@@ -212,21 +257,34 @@ label {
   text-transform: uppercase;
 }
 
+/* Idle state = the primary "go" CTA: green ring + glow, not a dashed placeholder. */
 .bs-timer-circle {
-  width: 240px;
-  height: 240px;
+  width: 232px;
+  height: 232px;
   border-radius: 50%;
-  background: var(--card-2);
-  border: 2px dashed var(--muted);
-  color: var(--text);
+  background: radial-gradient(120% 120% at 50% 0%, var(--card-2), var(--card));
+  border: 2px solid var(--green);
+  color: var(--green);
+  box-shadow: inset 0 0 0 6px rgba(168, 216, 74, 0.08), 0 8px 24px rgba(0, 0, 0, 0.35);
   display: grid;
   place-items: center;
   gap: 6px;
   padding: 0;
   font-size: 1.2rem;
-  font-weight: 700;
+  font-weight: 800;
   letter-spacing: 0.08em;
   line-height: 1.1;
+  transition: transform 0.06s ease, filter 0.15s ease;
+}
+
+/* The 240px hero should depress more than a small button. */
+.bs-timer-circle:active {
+  transform: scale(0.96);
+  filter: brightness(1.06);
+}
+
+.bs-timer-circle.is-pending {
+  opacity: 0.6;
 }
 
 .bs-timer-circle > span:first-child {
@@ -234,11 +292,26 @@ label {
   line-height: 1;
 }
 
+/* Running = filled by session type (--ring set inline: cyan night / lightblue nap). */
 .bs-timer-circle.running {
-  background: var(--cyan);
+  background: var(--ring, var(--cyan));
   color: var(--bg);
   border-color: transparent;
-  animation: bs-pulse 2s ease-in-out infinite;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .bs-timer-circle.running {
+    animation: bs-pulse 2s ease-in-out infinite;
+  }
+}
+
+/* First-load placeholder while the active-session query resolves. */
+.bs-timer-circle--skeleton {
+  width: 232px;
+  height: 232px;
+  border-radius: 50%;
+  background: var(--card-2);
 }
 
 /* Tappable "edit this time" chip (running start time + last-sleep summary). */
@@ -247,11 +320,11 @@ label {
   align-items: center;
   gap: 8px;
   background: var(--card-2);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 999px;
-  padding: 8px 14px;
-  min-height: 0;
-  font-size: 0.9rem;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-pill);
+  padding: 10px 16px;
+  min-height: 44px;
+  font-size: var(--fs-sm);
   color: var(--text);
 }
 .bs-edit-chip:disabled {
@@ -260,25 +333,26 @@ label {
 .bs-edit-chip-hint {
   color: var(--cyan);
   font-weight: 700;
-  font-size: 0.78rem;
+  font-size: var(--fs-xs);
 }
 
 @keyframes bs-pulse {
   0% {
-    box-shadow: 0 0 0 0 rgba(40, 198, 230, 0.45);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35),
+      0 0 0 0 var(--glow, rgba(40, 198, 230, 0.45));
   }
   70% {
-    box-shadow: 0 0 0 18px rgba(40, 198, 230, 0);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35), 0 0 0 18px transparent;
   }
   100% {
-    box-shadow: 0 0 0 0 rgba(40, 198, 230, 0);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35), 0 0 0 0 transparent;
   }
 }
 
 .bs-modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.55);
+  background: var(--scrim);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -307,7 +381,8 @@ label {
   left: 0;
   right: 0;
   bottom: 0;
-  height: 64px;
+  /* Keep a full 64px of tappable height above the home-indicator inset. */
+  height: calc(64px + env(safe-area-inset-bottom));
   max-width: 480px;
   margin: 0 auto;
   background: var(--card);
@@ -325,10 +400,16 @@ label {
   align-items: center;
   justify-content: center;
   gap: 2px;
-  font-size: 0.7rem;
+  font-size: var(--fs-eyebrow);
   font-weight: 600;
   flex: 1;
+  min-height: 48px;
   text-align: center;
+}
+
+/* Non-color cue for the active tab (color is set inline in BottomNav). */
+.bottom-nav a[aria-current='page'] {
+  font-weight: 800;
 }
 
 /* Segmented tabs to switch report view. */
@@ -424,8 +505,220 @@ label {
   color: var(--muted);
 }
 
-/* Horizontal scroll container for the week's columns. */
+/* Reports layout. Chart views (week/day) get .reports-screen--fill, which pins
+   the screen to exactly the viewport (minus the app-shell's own 20px top +
+   88px bottom padding) so the chart fills the leftover space — no height
+   estimate, no page scroll. List/Summary keep normal flow + scroll. */
+.reports-screen {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.reports-screen--fill {
+  height: calc(100dvh - 108px - env(safe-area-inset-bottom));
+}
 .chart-wrap {
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* ===== Phase E — Home redesign ===== */
+
+/* Shared overline/eyebrow (was duplicated inline across the SweetSpot label,
+   timer units and list headers). */
+.eyebrow {
+  font-size: var(--fs-eyebrow);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 0;
+}
+
+/* Loading shimmer placeholder. */
+.skeleton {
+  display: inline-block; /* so an inline <span> honors its width */
+  background: var(--card-2);
+  border-radius: var(--r-md);
+  color: transparent;
+}
+/* The timer's skeleton must stay a circle (this compound selector beats the
+   later, equal-specificity .skeleton border-radius). */
+.bs-timer-circle--skeleton.skeleton {
+  border-radius: 50%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .skeleton {
+    animation: bs-shimmer 1.4s ease-in-out infinite;
+  }
+}
+@keyframes bs-shimmer {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.5;
+  }
+}
+
+/* Header */
+.home-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 36px;
+}
+.home-name {
+  font-size: var(--fs-h1);
+}
+.home-name--skeleton {
+  display: inline-block;
+  width: 9rem;
+  height: 1.4rem;
+  vertical-align: middle;
+}
+
+/* Timer status line + session-type pill */
+.timer-status {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+  text-align: center;
+}
+.type-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 5px 12px;
+  border-radius: var(--r-pill);
+}
+.type-pill--night {
+  background: rgba(40, 198, 230, 0.16);
+  color: var(--cyan);
+}
+.type-pill--nap {
+  background: rgba(191, 234, 247, 0.16);
+  color: var(--lightblue);
+}
+
+/* Error inside the timer card */
+.bs-timer-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  color: var(--muted);
+}
+
+/* Nap-mode group + caption */
+.nap-mode {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+.nap-mode-caption {
+  font-size: var(--fs-xs);
+  margin-top: 6px;
+  text-align: center;
+}
+
+/* SweetSpot banner internals */
+.sweetspot-label {
+  /* fixed high-contrast brand label; the accent rides on the left border */
+  color: var(--text);
+}
+.sweetspot-times {
+  display: flex;
+  gap: 20px;
+}
+.sweetspot-when {
+  font-size: var(--fs-sm);
+}
+.sweetspot-factor {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+
+/* "Awake for / wake window" progress */
+.awake-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  margin-top: 4px;
+}
+.awake-bar {
+  height: 6px;
+  border-radius: var(--r-pill);
+  background: var(--card-2);
+  overflow: hidden;
+  margin-top: 4px;
+}
+.awake-bar-fill {
+  height: 100%;
+  border-radius: var(--r-pill);
+  transition: width 0.6s ease;
+}
+
+/* "Sleep today" stats */
+.home-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.stat-row {
+  display: flex;
+  gap: 12px;
+}
+.stat-pill {
+  flex: 1;
+  background: var(--card-2);
+  border-radius: var(--r-md);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.stat-pill-value {
+  font-size: var(--fs-md);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.stat-pill-rec {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.stat-rec-total {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  text-align: center;
+}
+
+/* Offline / sync status — sticky so it never scrolls out of view. */
+.offline-banner {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  border-radius: var(--r-md);
+  padding: 10px 14px;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  text-align: center;
+}
+.offline-banner--offline {
+  background: var(--danger);
+  color: var(--bg);
+}
+.offline-banner--syncing {
+  background: var(--card-2);
+  color: var(--text);
+  border: 1px solid var(--hairline);
 }

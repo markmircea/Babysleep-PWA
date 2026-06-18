@@ -1,31 +1,39 @@
 import { WwOverrides } from '../types';
+import { ArrayAnchor, interpArray } from './interpolate';
 
 /**
- * Default wake windows (MINUTES) by age, for 2-nap and 3-nap schedules.
- * These are sensible age-based starting points — every family can override them
- * per-baby (stored in babies.ww_overrides). Pick the first row whose maxMonths
- * is >= the baby's age in months.
+ * Default wake windows (MINUTES) by age, for 2-nap and 3-nap schedules, as
+ * age ANCHORS. The value at each anchor age matches the old bracket table; in
+ * between, windows are linearly interpolated so they drift smoothly with her
+ * exact age (recomputed every load) instead of snapping every ~3 months.
+ * Below the first / above the last anchor the value is clamped.
  *
  *   two   -> [beforeNap1, beforeNap2, beforeBedtime]
  *   three -> [beforeNap1, beforeNap2, beforeNap3, beforeBedtime]
  */
-interface WwRow {
-  maxMonths: number;
-  three: number[];
-  two: number[];
-}
+const TWO_ANCHORS: ArrayAnchor[] = [
+  { age: 4,  value: [120, 135, 150] },
+  { age: 6,  value: [165, 180, 210] },
+  { age: 9,  value: [165, 195, 225] },
+  { age: 12, value: [180, 210, 240] },
+  { age: 15, value: [210, 225, 240] },
+  { age: 18, value: [240, 270, 300] },
+  { age: 24, value: [300, 330, 360] },
+];
 
-export const WW_TABLE: WwRow[] = [
-  { maxMonths: 4,   three: [90, 105, 120, 135],  two: [120, 135, 150] },
-  { maxMonths: 6,   three: [135, 150, 165, 180], two: [165, 180, 210] },
-  { maxMonths: 9,   three: [135, 150, 165, 180], two: [165, 195, 225] }, // Evie (~7mo) lives here
-  { maxMonths: 12,  three: [150, 165, 180, 195], two: [180, 210, 240] },
-  { maxMonths: 15,  three: [165, 180, 195, 210], two: [210, 225, 240] },
-  { maxMonths: 18,  three: [180, 195, 210, 225], two: [240, 270, 300] },
-  { maxMonths: 999, three: [180, 195, 210, 225], two: [300, 330, 360] },
+const THREE_ANCHORS: ArrayAnchor[] = [
+  { age: 4,  value: [90, 105, 120, 135] },
+  { age: 6,  value: [135, 150, 165, 180] },
+  { age: 9,  value: [135, 150, 165, 180] },
+  { age: 12, value: [150, 165, 180, 195] },
+  { age: 15, value: [165, 180, 195, 210] },
+  { age: 18, value: [180, 195, 210, 225] },
+  { age: 24, value: [180, 195, 210, 225] },
 ];
 
 export function defaultWindowsForAge(ageMonths: number): WwOverrides {
-  const row = WW_TABLE.find((r) => ageMonths <= r.maxMonths) ?? WW_TABLE[WW_TABLE.length - 1];
-  return { two: [...row.two], three: [...row.three] };
+  return {
+    two: interpArray(ageMonths, TWO_ANCHORS),
+    three: interpArray(ageMonths, THREE_ANCHORS),
+  };
 }

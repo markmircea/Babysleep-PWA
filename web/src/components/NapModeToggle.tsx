@@ -11,7 +11,7 @@ interface NapModeToggleProps {
  */
 export default function NapModeToggle({ value, onChange, disabled }: NapModeToggleProps) {
   return (
-    <div className="segmented" role="group" aria-label="Naps per day">
+    <div className="segmented" role="group" aria-label="Naps per day" aria-busy={disabled}>
       <button
         type="button"
         className={value === '2' ? 'active' : ''}

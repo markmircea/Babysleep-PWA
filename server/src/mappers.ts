@@ -1,6 +1,7 @@
 import { DateTime } from 'luxon';
 import { Baby, BabySettings, DEFAULT_SETTINGS, NapMode, Session } from './types';
-import { ageInMonths, sqlToIso } from './lib/time';
+import { ageInMonths, ageInMonthsExact, sqlToIso } from './lib/time';
+import { ageTargetFor } from './lib/ageTargets';
 
 function parseJson(value: any): any {
   if (value == null) return null;
@@ -23,6 +24,9 @@ export function rowToBaby(row: any): Baby {
   const storedSettings = parseJson(row.settings) ?? {};
   const settings: BabySettings = { ...DEFAULT_SETTINGS, ...storedSettings };
 
+  const ageExact = ageInMonthsExact(dob);
+  const tgt = ageTargetFor(ageExact);
+
   return {
     id: row.id,
     name: row.name,
@@ -33,6 +37,13 @@ export function rowToBaby(row: any): Baby {
     eveningThresholdHour: Number(row.evening_threshold_hour),
     settings,
     ageMonths: ageInMonths(dob),
+    ageMonthsExact: ageExact,
+    recommendedSleep: {
+      totalMin: tgt.totalMin,
+      nightMin: Math.max(0, tgt.totalMin - tgt.dayNapMin),
+      dayNapMin: tgt.dayNapMin,
+      naps: tgt.naps,
+    },
   };
 }
 

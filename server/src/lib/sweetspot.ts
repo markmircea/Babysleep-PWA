@@ -14,7 +14,7 @@ import { ageTargetFor } from './ageTargets';
 
 /** Age-based (or override) wake windows for a schedule, before any learning. */
 function ageWindows(baby: Baby, napMode: NapMode): number[] {
-  const base: WwOverrides = baby.wwOverrides ?? defaultWindowsForAge(baby.ageMonths);
+  const base: WwOverrides = baby.wwOverrides ?? defaultWindowsForAge(baby.ageMonthsExact);
   return napMode === '2' ? base.two : base.three;
 }
 
@@ -46,6 +46,14 @@ function effectiveWindows(
     return Math.round(w * p + (1 - w) * a);
   });
   return { windows, blended };
+}
+
+/** Whole minutes → parent-facing duration copy, e.g. "8h 53m" / "45m". */
+function fmtDur(min: number): string {
+  const t = Math.max(0, Math.round(min));
+  const h = Math.floor(t / 60);
+  const m = t % 60;
+  return h > 0 ? `${h}h ${m}m` : `${m}m`;
 }
 
 function parseHM(hm: string): { hour: number; minute: number } {
@@ -164,12 +172,12 @@ export function computeSweetSpot(
     );
     if (d !== 0) {
       delta += d;
-      factors.push(`short last nap (${lastDur}m) → ${d}m`);
+      factors.push(`last nap was short (${fmtDur(lastDur)}), so sleep may come a little sooner`);
     }
   }
 
   // 2) Day-sleep debt vs age target → under-napped means more tired, sleep sooner.
-  const target = ageTargetFor(baby.ageMonths);
+  const target = ageTargetFor(baby.ageMonthsExact);
   const dayNapSoFar = ended
     .filter((s) => s.type === 'nap' && (morningWake === null || s.startTime > morningWake))
     .reduce((sum, s) => sum + (durationMin(s) ?? 0), 0);
@@ -179,7 +187,9 @@ export function computeSweetSpot(
     const d = Math.max(-20, Math.min(0, Math.round(-(expectedNap - dayNapSoFar) * settings.dayDebtFactor)));
     if (d !== 0) {
       delta += d;
-      factors.push(`under on day naps (${dayNapSoFar}m vs ~${expectedNap}m) → ${d}m`);
+      factors.push(
+        `daytime naps are running short (${fmtDur(dayNapSoFar)} so far vs ~${fmtDur(expectedNap)} by now), so sleep may come a little sooner`,
+      );
     }
   }
 
@@ -192,7 +202,9 @@ export function computeSweetSpot(
       const d = Math.max(-15, Math.min(0, Math.round(-(avg - lastNightDur) * settings.lastNightFactor)));
       if (d !== 0) {
         delta += d;
-        factors.push(`short night (${lastNightDur}m vs ~${avg}m) → ${d}m`);
+        factors.push(
+          `last night ran a bit shorter than usual (${fmtDur(lastNightDur)} vs her usual ~${fmtDur(avg)}), so sleep may come a little sooner`,
+        );
       }
     }
   }
@@ -224,15 +236,16 @@ export function computeSweetSpot(
       usedSlot = napSlot;
       windowMinutes = catnapWindow;
       onset = catnapOnset;
-      factors.unshift('bridging catnap before bedtime');
+      factors.unshift('a short catnap to bridge to bedtime');
     } else {
       nextType = 'night';
       usedSlot = napCount;
       const bedRaw = windows[napCount];
       windowMinutes = adjust(Math.min(bedRaw, settings.maxBedtimeWindowMin));
       onset = clampDT(lastWakeDT.plus({ minutes: windowMinutes }), targetEarliest, targetLatest);
-      if (bedRaw > settings.maxBedtimeWindowMin) factors.unshift('bedtime capped earlier (healthy)');
-      if (overBudget) factors.unshift('bedtime (nap budget reached)');
+      if (bedRaw > settings.maxBedtimeWindowMin)
+        factors.unshift('bedtime kept a little earlier to avoid an overtired night');
+      if (overBudget) factors.unshift('enough daytime sleep — heading to bedtime next');
     }
   }
 

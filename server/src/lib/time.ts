@@ -7,6 +7,15 @@ export function ageInMonths(dob: string, now: DateTime = DateTime.utc()): number
   return Math.max(0, Math.floor(now.diff(d, 'months').months));
 }
 
+/** Fractional months elapsed since dob (YYYY-MM-DD), never negative. Used for
+ *  age-based calculations so they drift smoothly with age instead of snapping
+ *  at whole-month bracket boundaries. */
+export function ageInMonthsExact(dob: string, now: DateTime = DateTime.utc()): number {
+  const d = DateTime.fromISO(dob, { zone: 'utc' });
+  if (!d.isValid) return 0;
+  return Math.max(0, now.diff(d, 'months').months);
+}
+
 /** Local hour [0-23] of an ISO-UTC instant, in the given IANA timezone. */
 export function localHour(iso: string, tz: string): number {
   return DateTime.fromISO(iso, { zone: 'utc' }).setZone(tz).hour;

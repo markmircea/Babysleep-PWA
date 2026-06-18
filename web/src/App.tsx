@@ -22,12 +22,14 @@ export default function App() {
   return (
     <div className="app-shell">
       <OfflineBanner />
-      <Routes>
-        <Route path="/" element={<Home />} />
-        <Route path="/reports" element={<Reports />} />
-        <Route path="/settings" element={<Settings />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+      <main className="app-main">
+        <Routes>
+          <Route path="/" element={<Home />} />
+          <Route path="/reports" element={<Reports />} />
+          <Route path="/settings" element={<Settings />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </main>
       <BottomNav />
     </div>
   );

@@ -13,8 +13,6 @@ interface DayTimelineProps {
   onSelectSession?: (s: Session) => void;
 }
 
-const BODY_HEIGHT = 460; // taller single-day column (per contract)
-
 export function DayTimeline({ dateKey, group, onSelectSession }: DayTimelineProps) {
   const grid = gridHours();
   const now = nowFraction(dateKey);
@@ -22,14 +20,13 @@ export function DayTimeline({ dateKey, group, onSelectSession }: DayTimelineProp
 
   return (
     <div className="chart-wrap">
-      <div style={{ display: 'flex', alignItems: 'stretch', gap: 8 }}>
-        {/* Left hour axis */}
+      <div style={{ display: 'flex', alignItems: 'stretch', gap: 8, flex: '1 1 auto', minHeight: 0 }}>
+        {/* Left hour axis (stretches to the row height) */}
         <div
           style={{
             position: 'relative',
             width: 34,
             flex: '0 0 auto',
-            height: BODY_HEIGHT,
           }}
         >
           {grid.map((g) => (
@@ -55,7 +52,7 @@ export function DayTimeline({ dateKey, group, onSelectSession }: DayTimelineProp
           style={{
             position: 'relative',
             flex: '1 1 auto',
-            height: BODY_HEIGHT,
+            minHeight: 0,
             background: 'var(--card)',
             borderRadius: 12,
             border: '1px solid var(--card-2)',

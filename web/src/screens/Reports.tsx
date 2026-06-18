@@ -109,8 +109,11 @@ export default function Reports() {
     return `${shortDate(rangeStartDay)} – ${shortDate(anchor)}`;
   }
 
+  const isChartView = view === 'week' || view === 'day';
+
   return (
     <>
+      <div className={`reports-screen${isChartView ? ' reports-screen--fill' : ''}`}>
       <header
         style={{
           display: 'flex',
@@ -203,6 +206,7 @@ export default function Reports() {
       ) : (
         <SummaryView stats={summarize(groups)} rangeLabel={rangeLabel()} />
       )}
+      </div>
 
       {sheet && (
         <SleepEditSheet

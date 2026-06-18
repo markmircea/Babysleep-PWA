@@ -7,25 +7,67 @@ import NotificationsCard from '../components/NotificationsCard';
 import DeviceNameCard from '../components/DeviceNameCard';
 
 /**
- * Local mirror of server/src/lib/wwTable.ts defaults. The server owns the
- * canonical table; we duplicate the minimal lookup here only to pre-fill the
- * wake-window editor when a baby has no overrides. Kept in sync by hand.
+ * Local mirror of server/src/lib/wwTable.ts + interpolate.ts. The server owns
+ * the canonical values; we duplicate the minimal lookup here only to pre-fill
+ * the wake-window editor when a baby has no overrides. Windows interpolate with
+ * her exact age (continuous) instead of stepping at brackets. Kept in sync by hand.
  *   two   -> [beforeNap1, beforeNap2, beforeBedtime]
  *   three -> [beforeNap1, beforeNap2, beforeNap3, beforeBedtime]
  */
-const WW_TABLE: { maxMonths: number; three: number[]; two: number[] }[] = [
-  { maxMonths: 4, three: [90, 105, 120, 135], two: [120, 135, 150] },
-  { maxMonths: 6, three: [135, 150, 165, 180], two: [165, 180, 210] },
-  { maxMonths: 9, three: [135, 150, 165, 180], two: [165, 195, 225] },
-  { maxMonths: 12, three: [150, 165, 180, 195], two: [180, 210, 240] },
-  { maxMonths: 15, three: [165, 180, 195, 210], two: [210, 225, 240] },
-  { maxMonths: 18, three: [180, 195, 210, 225], two: [240, 270, 300] },
-  { maxMonths: 999, three: [180, 195, 210, 225], two: [300, 330, 360] },
+const TWO_ANCHORS: { age: number; value: number[] }[] = [
+  { age: 4, value: [120, 135, 150] },
+  { age: 6, value: [165, 180, 210] },
+  { age: 9, value: [165, 195, 225] },
+  { age: 12, value: [180, 210, 240] },
+  { age: 15, value: [210, 225, 240] },
+  { age: 18, value: [240, 270, 300] },
+  { age: 24, value: [300, 330, 360] },
+];
+const THREE_ANCHORS: { age: number; value: number[] }[] = [
+  { age: 4, value: [90, 105, 120, 135] },
+  { age: 6, value: [135, 150, 165, 180] },
+  { age: 9, value: [135, 150, 165, 180] },
+  { age: 12, value: [150, 165, 180, 195] },
+  { age: 15, value: [165, 180, 195, 210] },
+  { age: 18, value: [180, 195, 210, 225] },
+  { age: 24, value: [180, 195, 210, 225] },
 ];
 
+function interpArray(age: number, anchors: { age: number; value: number[] }[], step = 5): number[] {
+  const len = anchors[0].value.length;
+  const out: number[] = [];
+  for (let i = 0; i < len; i++) {
+    let v: number;
+    if (age <= anchors[0].age) v = anchors[0].value[i];
+    else if (age >= anchors[anchors.length - 1].age) v = anchors[anchors.length - 1].value[i];
+    else {
+      v = anchors[anchors.length - 1].value[i];
+      for (let j = 1; j < anchors.length; j++) {
+        if (age <= anchors[j].age) {
+          const a = anchors[j - 1];
+          const b = anchors[j];
+          const span = b.age - a.age;
+          const t = span === 0 ? 0 : (age - a.age) / span;
+          v = a.value[i] + t * (b.value[i] - a.value[i]);
+          break;
+        }
+      }
+    }
+    out.push(Math.round(v / step) * step);
+  }
+  return out;
+}
+
 function defaultWindowsForAge(ageMonths: number): WwOverrides {
-  const row = WW_TABLE.find((r) => ageMonths <= r.maxMonths) ?? WW_TABLE[WW_TABLE.length - 1];
-  return { two: [...row.two], three: [...row.three] };
+  return { two: interpArray(ageMonths, TWO_ANCHORS), three: interpArray(ageMonths, THREE_ANCHORS) };
+}
+
+/** Fractional months → "7 mo 2 wk" style label. */
+function fmtAge(ageMonthsExact: number): string {
+  const months = Math.floor(ageMonthsExact);
+  const weeks = Math.floor((ageMonthsExact - months) * 4.345);
+  if (months <= 0) return `${weeks} wk`;
+  return weeks > 0 ? `${months} mo ${weeks} wk` : `${months} mo`;
 }
 
 function windowLabels(napMode: NapMode): string[] {
@@ -68,7 +110,7 @@ export default function Settings() {
       setWindows(baby.wwOverrides);
       setUsingDefaults(false);
     } else {
-      setWindows(defaultWindowsForAge(baby.ageMonths));
+      setWindows(defaultWindowsForAge(baby.ageMonthsExact));
       setUsingDefaults(true);
     }
   }, [baby]);
@@ -100,7 +142,7 @@ export default function Settings() {
     setWindows((prev) => {
       const base: WwOverrides = prev
         ? { two: [...prev.two], three: [...prev.three] }
-        : defaultWindowsForAge(baby!.ageMonths);
+        : defaultWindowsForAge(baby!.ageMonthsExact);
       const arr = napMode === '2' ? base.two : base.three;
       arr[index] = minutes;
       return base;
@@ -109,7 +151,7 @@ export default function Settings() {
   }
 
   function resetToDefaults() {
-    setWindows(defaultWindowsForAge(baby!.ageMonths));
+    setWindows(defaultWindowsForAge(baby!.ageMonthsExact));
     setUsingDefaults(true);
   }
 
@@ -189,7 +231,7 @@ export default function Settings() {
               max={new Date().toISOString().slice(0, 10)}
               required
             />
-            <p className="muted set-hint">Age: {baby.ageMonths} months</p>
+            <p className="muted set-hint">Age: {fmtAge(baby.ageMonthsExact)}</p>
           </div>
 
           <div className="field">
@@ -287,7 +329,7 @@ export default function Settings() {
           <hr className="set-divider" />
 
           <p className="muted set-hint" style={{ marginTop: 0, marginBottom: 10 }}>
-            Age-based starting points (she's {baby.ageMonths} months). The SweetSpot learns her real
+            Age-based starting points (she's {fmtAge(baby.ageMonthsExact)}). The SweetSpot learns her real
             windows from recent sleep and blends them in automatically — editing here sets a fixed
             override instead.
           </p>

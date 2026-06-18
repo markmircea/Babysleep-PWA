@@ -1,6 +1,7 @@
 import type { NapMode } from '../api/types';
 import { useSweetSpot } from '../api/hooks';
-import { formatClock } from '../lib/format';
+import { useElapsed } from '../hooks/useElapsed';
+import { formatClock, formatDuration } from '../lib/format';
 
 interface SweetSpotBannerProps {
   babyId: number;
@@ -8,90 +9,138 @@ interface SweetSpotBannerProps {
 }
 
 /**
- * Branded "SweetSpot" pill. In predict mode it shows BOTH the put-down time and
- * the expected-asleep time side by side, plus the next-sleep type, countdown,
- * and a short "why" note. Otherwise reflects the sleeping / no-data state.
+ * Branded "SweetSpot" card. In predict mode it shows the put-down + expected-asleep
+ * times, a live "awake for / wake window" progress bar, a countdown, and the plain-
+ * language reasons behind the prediction. Otherwise it reflects sleeping / loading /
+ * error / no-data states. Type colors follow the theme: night = cyan, nap = lightblue,
+ * with green reserved for "now / overdue".
  */
 export default function SweetSpotBanner({ babyId, napMode }: SweetSpotBannerProps) {
-  const { data, isLoading, isError } = useSweetSpot(babyId, napMode);
+  const { data, isLoading, isError, refetch } = useSweetSpot(babyId, napMode);
 
   const isPredict = data?.status === 'predict' && !!data.nextType && !!data.predictedTime;
   const isNight = data?.nextType === 'night';
-  const accent = isPredict
-    ? isNight
-      ? 'var(--lightblue)'
-      : 'var(--green)'
-    : data?.status === 'sleeping'
-      ? 'var(--cyan)'
-      : 'var(--muted)';
+  // Only surface the full error card when there's NO cached prediction to show;
+  // a failed 15s background refetch shouldn't blow away a still-valid one.
+  const showError = isError && !data;
+
+  // Live "awake for" — only ticks in predict mode (basedOnWake present); the
+  // 1s tick also keeps the countdown + progress bar current.
+  const awakeMs = useElapsed(isPredict ? data!.basedOnWake ?? null : null);
+  const awakeMin = Math.floor(awakeMs / 60000);
+  const windowMin = data?.windowMinutes ?? 0;
+  const pct = windowMin > 0 ? Math.max(0, Math.min(100, (awakeMin / windowMin) * 100)) : 0;
+
+  const minsToSleep = isPredict
+    ? Math.round((new Date(data!.predictedTime!).getTime() - Date.now()) / 60000)
+    : 0;
+  const due = isPredict && minsToSleep <= 0;
+
+  const accent = showError
+    ? 'var(--danger)'
+    : isPredict
+      ? due
+        ? 'var(--green)'
+        : isNight
+          ? 'var(--cyan)'
+          : 'var(--lightblue)'
+      : data?.status === 'sleeping'
+        ? 'var(--cyan)'
+        : 'var(--muted)';
 
   return (
-    <div
+    <section
       className="card sweetspot-banner"
+      aria-label="SweetSpot prediction"
       style={{
-        background: 'var(--card)',
         borderLeft: `4px solid ${accent}`,
         display: 'flex',
         flexDirection: 'column',
         gap: 6,
       }}
     >
-      <span
-        style={{
-          fontSize: '0.72rem',
-          fontWeight: 700,
-          letterSpacing: '0.08em',
-          textTransform: 'uppercase',
-          color: accent,
-        }}
-      >
-        SweetSpot
-      </span>
+      <h2 className="eyebrow sweetspot-label">SweetSpot</h2>
 
-      {isLoading || !data ? (
-        <span style={{ fontSize: '1.1rem', fontWeight: 700 }}>
-          {isError ? 'SweetSpot unavailable' : 'Finding the sweet spot…'}
+      {isLoading && !data ? (
+        <span role="status" style={{ fontSize: 'var(--fs-md)', fontWeight: 700 }}>
+          Finding the sweet spot…
         </span>
+      ) : showError ? (
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+          <span style={{ fontSize: 'var(--fs-md)', fontWeight: 700, color: 'var(--danger)' }}>
+            SweetSpot unavailable
+          </span>
+          <button type="button" className="btn-ghost" onClick={() => refetch()}>
+            Retry
+          </button>
+        </div>
       ) : isPredict ? (
         <>
-          <div style={{ display: 'flex', gap: 20 }}>
-            <TimeBlock caption={`${isNight ? 'Bedtime' : 'Nap'} · put down`} time={data.predictedTime!} />
-            {data.asleepTime && <TimeBlock caption="asleep by" time={data.asleepTime} muted />}
+          <div className="sweetspot-times">
+            <TimeBlock
+              caption={`${isNight ? '🌙 Bedtime' : '☀️ Nap'} · put down`}
+              time={data!.predictedTime!}
+            />
+            {data!.asleepTime && <TimeBlock caption="asleep by" time={data!.asleepTime} muted />}
           </div>
-          <span className="muted" style={{ fontSize: '0.85rem' }}>
-            {relativeNote(data.predictedTime!)}
-            {data.settlingMinutes ? ` • settles in ~${data.settlingMinutes}m` : ''}
+
+          <span className="sweetspot-when muted">
+            {relativeNote(minsToSleep)}
+            {data!.settlingMinutes ? ` • usually settles in about ${data!.settlingMinutes} min` : ''}
           </span>
-          {data.factors && data.factors.length > 0 ? (
+
+          {windowMin > 0 && (
+            <>
+              <div className="awake-row">
+                <span>Awake {formatDuration(awakeMin)}</span>
+                <span>window ~{formatDuration(windowMin)}</span>
+              </div>
+              <div
+                className="awake-bar"
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={windowMin}
+                aria-valuenow={Math.min(awakeMin, windowMin)}
+                aria-label="Time awake within the wake window"
+              >
+                <div className="awake-bar-fill" style={{ width: `${pct}%`, background: accent }} />
+              </div>
+            </>
+          )}
+
+          {data!.factors && data!.factors.length > 0 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 2, marginTop: 2 }}>
-              {data.factors.map((f, i) => (
-                <span key={i} className="muted" style={{ fontSize: '0.78rem' }}>
+              {data!.factors.map((f, i) => (
+                <span key={i} className="sweetspot-factor">
                   • {capitalizeFirst(f)}
                 </span>
               ))}
             </div>
-          ) : data.note ? (
-            <span className="muted" style={{ fontSize: '0.8rem' }}>
-              {capitalizeFirst(data.note)}
-            </span>
-          ) : null}
+          )}
         </>
       ) : (
-        <span style={{ fontSize: '1.1rem', fontWeight: 700 }}>
-          {data.message || (data.status === 'sleeping' ? 'Sleeping' : 'Log a few sleeps to unlock predictions')}
+        <span style={{ fontSize: 'var(--fs-md)', fontWeight: 700 }}>
+          {data?.message ||
+            (data?.status === 'sleeping' ? 'Sleeping' : 'Log a few sleeps to unlock predictions')}
         </span>
       )}
-    </div>
+    </section>
   );
 }
 
 function TimeBlock({ caption, time, muted }: { caption: string; time: string; muted?: boolean }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column' }}>
-      <span className="muted" style={{ fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+      <span className="eyebrow" style={{ letterSpacing: '0.04em' }}>
         {caption}
       </span>
-      <span style={{ fontSize: '1.5rem', fontWeight: 800, color: muted ? 'var(--muted)' : 'var(--text)' }}>
+      <span
+        style={{
+          fontSize: 'var(--fs-lead)',
+          fontWeight: 800,
+          color: muted ? 'var(--muted)' : 'var(--text)',
+        }}
+      >
         {formatClock(time)}
       </span>
     </div>
@@ -99,9 +148,7 @@ function TimeBlock({ caption, time, muted }: { caption: string; time: string; mu
 }
 
 /** "in 1h 20m" when future, "overdue" when past, "now" within a minute. */
-function relativeNote(predictedIso: string): string {
-  const diffMs = new Date(predictedIso).getTime() - Date.now();
-  const mins = Math.round(diffMs / 60000);
+function relativeNote(mins: number): string {
   if (mins <= -1) return 'overdue';
   if (mins <= 0) return 'now';
   const h = Math.floor(mins / 60);

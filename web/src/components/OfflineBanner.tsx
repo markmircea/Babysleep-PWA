@@ -18,15 +18,7 @@ export default function OfflineBanner() {
   return (
     <div
       role="status"
-      style={{
-        background: offline ? 'var(--danger)' : 'var(--cyan)',
-        color: 'var(--bg)',
-        borderRadius: 'var(--radius)',
-        padding: '10px 14px',
-        fontSize: '0.85rem',
-        fontWeight: 700,
-        textAlign: 'center',
-      }}
+      className={`offline-banner ${offline ? 'offline-banner--offline' : 'offline-banner--syncing'}`}
     >
       {text}
     </div>

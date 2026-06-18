@@ -71,7 +71,17 @@ export interface Baby {
   wwOverrides: WwOverrides | null;
   eveningThresholdHour: number; // local hour [0-23]; sleeps starting >= this (or < 5am) are 'night'
   settings: BabySettings;       // merged with DEFAULT_SETTINGS server-side
-  ageMonths: number;            // computed from dob
+  ageMonths: number;            // whole months from dob (for display)
+  ageMonthsExact: number;       // fractional months from dob (for age-based calc)
+  recommendedSleep: RecommendedSleep; // age-based medical sleep guidance
+}
+
+/** Age-based recommended sleep (MINUTES), mirror of server RecommendedSleep. */
+export interface RecommendedSleep {
+  totalMin: number;
+  nightMin: number;
+  dayNapMin: number;
+  naps: number;
 }
 
 export interface Session {

@@ -12,8 +12,6 @@ interface WeekChartProps {
   onSelectDay?: (date: string) => void;
 }
 
-const BODY_HEIGHT = 360; // column body height in px (per contract)
-
 /** Weekday + day-of-month from a YYYY-MM-DD dateKey, e.g. "Tue\n16". */
 function columnHeader(dateKey: string): { weekday: string; day: string } {
   const [y, m, d] = dateKey.split('-').map(Number);
@@ -34,33 +32,36 @@ export function WeekChart({
 
   return (
     <div className="chart-wrap">
-      <div style={{ display: 'flex', alignItems: 'stretch', gap: 6 }}>
-        {/* Left hour axis */}
+      <div style={{ display: 'flex', alignItems: 'stretch', gap: 6, flex: '1 1 auto', minHeight: 0 }}>
+        {/* Left hour axis: a spacer matching the column header height, then a
+            label area that fills the rest (so labels line up with the bodies). */}
         <div
           style={{
-            position: 'relative',
             width: 28,
             flex: '0 0 auto',
-            marginTop: 22, // align body top with column bodies (under headers)
-            height: BODY_HEIGHT,
+            display: 'flex',
+            flexDirection: 'column',
           }}
         >
-          {grid.map((g) => (
-            <span
-              key={g.frac}
-              style={{
-                position: 'absolute',
-                top: `${g.frac * 100}%`,
-                right: 2,
-                transform: 'translateY(-50%)',
-                fontSize: '0.6rem',
-                color: 'var(--muted)',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              {g.label}
-            </span>
-          ))}
+          <div style={{ height: 22, flex: '0 0 auto' }} />
+          <div style={{ position: 'relative', flex: '1 1 auto', minHeight: 0 }}>
+            {grid.map((g) => (
+              <span
+                key={g.frac}
+                style={{
+                  position: 'absolute',
+                  top: `${g.frac * 100}%`,
+                  right: 2,
+                  transform: 'translateY(-50%)',
+                  fontSize: '0.6rem',
+                  color: 'var(--muted)',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {g.label}
+              </span>
+            ))}
+          </div>
         </div>
 
         {/* Day columns */}
@@ -75,8 +76,9 @@ export function WeekChart({
               type="button"
               onClick={() => onSelectDay?.(dateKey)}
               style={{
-                flex: '1 0 40px',
-                minWidth: 40,
+                // Shrink-to-fit so all 7 days fit the screen width — no sideways scroll.
+                flex: '1 1 0',
+                minWidth: 0,
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
@@ -122,7 +124,8 @@ export function WeekChart({
                 style={{
                   position: 'relative',
                   width: '100%',
-                  height: BODY_HEIGHT,
+                  flex: '1 1 auto',
+                  minHeight: 0,
                   background: 'var(--card)',
                   borderRadius: 8,
                   border: isSelected
