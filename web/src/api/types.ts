@@ -1,0 +1,103 @@
+// Mirror of server/src/types.ts — keep these in sync.
+// Shared domain types for the BabySleep API.
+
+export type NapMode = '2' | '3';
+export type SleepType = 'nap' | 'night';
+
+/** Wake-window lengths in MINUTES. The last element of each array is the
+ *  pre-bedtime window; the rest precede each nap.
+ *  two   -> [beforeNap1, beforeNap2, beforeBedtime]            (length 3)
+ *  three -> [beforeNap1, beforeNap2, beforeNap3, beforeBedtime](length 4) */
+export interface WwOverrides {
+  two: number[];
+  three: number[];
+}
+
+/** Tunable knobs for the adaptive SweetSpot model (mirror of server BabySettings). */
+export interface BabySettings {
+  targetBedtimeEarliest: string; // "HH:MM" local
+  targetBedtimeLatest: string;   // "HH:MM" local
+  shortNapThresholdMin: number;
+  shortNapFactor: number;
+  shortNapMaxShortenMin: number;
+  minWindowMin: number;
+  maxBridgingNaps: number;
+  napSettlingMin: number;
+  nightSettlingMin: number;
+  maxBedtimeWindowMin: number;
+  learningEnabled: boolean;
+  learningWindowDays: number;
+  recentDays: number;
+  minSamplesPerSlot: number;
+  fullConfidenceSamples: number;
+  maxLearningWeight: number;
+  dayDebtFactor: number;
+  lastNightFactor: number;
+  maxAdjustMin: number;
+  vitaminDEnabled: boolean;      // daily Vitamin D (Vigantol) reminder, family-wide
+  vitaminDTime: string;          // "HH:MM" local time for the reminder
+}
+
+export const DEFAULT_SETTINGS: BabySettings = {
+  targetBedtimeEarliest: '19:00',
+  targetBedtimeLatest: '20:30',
+  shortNapThresholdMin: 45,
+  shortNapFactor: 0.8,
+  shortNapMaxShortenMin: 45,
+  minWindowMin: 45,
+  maxBridgingNaps: 1,
+  napSettlingMin: 15,
+  nightSettlingMin: 30,
+  maxBedtimeWindowMin: 195,
+  learningEnabled: true,
+  learningWindowDays: 21,
+  recentDays: 10,
+  minSamplesPerSlot: 3,
+  fullConfidenceSamples: 10,
+  maxLearningWeight: 0.8,
+  dayDebtFactor: 0.2,
+  lastNightFactor: 0.1,
+  maxAdjustMin: 30,
+  vitaminDEnabled: false,
+  vitaminDTime: '09:00',
+};
+
+export interface Baby {
+  id: number;
+  name: string;
+  dob: string;                 // YYYY-MM-DD
+  timezone: string;            // IANA, e.g. "America/Los_Angeles"
+  napMode: NapMode;
+  wwOverrides: WwOverrides | null;
+  eveningThresholdHour: number; // local hour [0-23]; sleeps starting >= this (or < 5am) are 'night'
+  settings: BabySettings;       // merged with DEFAULT_SETTINGS server-side
+  ageMonths: number;            // computed from dob
+}
+
+export interface Session {
+  id: number;
+  babyId: number;
+  startTime: string;            // ISO-8601 UTC (e.g. 2026-06-16T13:11:00.000Z)
+  endTime: string | null;       // ISO-8601 UTC or null while running
+  type: SleepType;
+  durationMinutes: number | null;
+  createdBy: string | null;     // who logged it: caregiver/device label, 'import', or null
+}
+
+export type SweetSpotStatus = 'predict' | 'sleeping' | 'no_data';
+export type WindowSource = 'age' | 'blended';
+
+export interface SweetSpot {
+  status: SweetSpotStatus;
+  nextType?: SleepType;         // 'nap' or 'night' (bedtime) — when status === 'predict'
+  predictedTime?: string;       // ISO-8601 UTC — the SweetSpot: when to START putting her down
+  asleepTime?: string;          // ISO-8601 UTC — expected sleep onset (predictedTime + settling)
+  windowMinutes?: number;       // wake window to sleep ONSET (after adjustments)
+  settlingMinutes?: number;     // settling buffer subtracted to get the put-down SweetSpot
+  basedOnWake?: string;         // ISO-8601 UTC — the wake time we anchored to
+  napsToday?: number;           // naps already completed since this morning's wake
+  source?: WindowSource;        // age table vs blended with history
+  note?: string;                // human-readable explanation of any adjustment
+  factors?: string[];           // transparent breakdown of what moved the time
+  message?: string;
+}

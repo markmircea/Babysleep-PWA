@@ -1,0 +1,431 @@
+:root {
+  --bg: #0c1a2b;
+  --card: #14283d;
+  --card-2: #1b3450;
+  --cyan: #28c6e6;
+  --green: #a8d84a;
+  --lightblue: #bfeaf7;
+  --text: #f2f7fb;
+  --muted: #7e96ab;
+  --danger: #ef5a78;
+  --radius: 18px;
+
+  color-scheme: dark;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica,
+    Arial, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji';
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  min-height: 100dvh;
+  line-height: 1.45;
+  -webkit-text-size-adjust: 100%;
+}
+
+#root {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+/* Mobile-first centered column */
+.app-shell {
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 20px 16px calc(28px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  font-weight: 700;
+}
+
+a {
+  color: var(--cyan);
+  text-decoration: none;
+}
+
+p {
+  margin: 0;
+}
+
+/* Generic card */
+.card {
+  background: var(--card);
+  border-radius: var(--radius);
+  padding: 18px;
+}
+
+/* Big tap targets — base button */
+button {
+  font-family: inherit;
+  font-size: 1rem;
+  cursor: pointer;
+  border: none;
+  color: var(--text);
+  background: var(--card-2);
+  border-radius: var(--radius);
+  padding: 14px 18px;
+  min-height: 48px;
+  transition: opacity 0.15s ease, transform 0.05s ease, background 0.15s ease;
+}
+
+button:active {
+  transform: scale(0.98);
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* Primary / accent buttons */
+.btn-primary {
+  background: var(--cyan);
+  color: var(--bg);
+  font-weight: 700;
+}
+
+.btn-block {
+  width: 100%;
+  font-size: 1.1rem;
+  padding: 18px;
+  min-height: 60px;
+}
+
+.btn-danger {
+  background: var(--danger);
+  color: var(--bg);
+  font-weight: 700;
+}
+
+.btn-ghost {
+  background: transparent;
+  color: var(--muted);
+}
+
+/* Inputs */
+input,
+select {
+  font-family: inherit;
+  font-size: 1rem;
+  width: 100%;
+  color: var(--text);
+  background: var(--card-2);
+  border: 1px solid transparent;
+  border-radius: 12px;
+  padding: 14px;
+  min-height: 48px;
+}
+
+input:focus,
+select:focus {
+  outline: none;
+  border-color: var(--cyan);
+}
+
+label {
+  display: block;
+  font-size: 0.85rem;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+
+.field {
+  margin-bottom: 14px;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.error {
+  color: var(--danger);
+  font-size: 0.9rem;
+  margin-top: 8px;
+}
+
+/* Segmented control (NapModeToggle and similar) */
+.segmented {
+  display: flex;
+  background: var(--card-2);
+  border-radius: var(--radius);
+  padding: 4px;
+  gap: 4px;
+}
+
+.segmented button {
+  flex: 1;
+  background: transparent;
+  border-radius: 14px;
+  padding: 12px;
+  min-height: 44px;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.segmented button.active {
+  background: var(--cyan);
+  color: var(--bg);
+}
+
+/* ===== Phase C — circular timer + edit modal ===== */
+.bs-timer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  text-align: center;
+}
+
+.bs-timer-time {
+  font-size: 2.6rem;
+  font-weight: 800;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum';
+}
+
+.bs-timer-units {
+  color: var(--muted);
+  font-size: 0.72rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.bs-timer-circle {
+  width: 240px;
+  height: 240px;
+  border-radius: 50%;
+  background: var(--card-2);
+  border: 2px dashed var(--muted);
+  color: var(--text);
+  display: grid;
+  place-items: center;
+  gap: 6px;
+  padding: 0;
+  font-size: 1.2rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1.1;
+}
+
+.bs-timer-circle > span:first-child {
+  font-size: 2.4rem;
+  line-height: 1;
+}
+
+.bs-timer-circle.running {
+  background: var(--cyan);
+  color: var(--bg);
+  border-color: transparent;
+  animation: bs-pulse 2s ease-in-out infinite;
+}
+
+/* Tappable "edit this time" chip (running start time + last-sleep summary). */
+.bs-edit-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--card-2);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 999px;
+  padding: 8px 14px;
+  min-height: 0;
+  font-size: 0.9rem;
+  color: var(--text);
+}
+.bs-edit-chip:disabled {
+  opacity: 0.55;
+}
+.bs-edit-chip-hint {
+  color: var(--cyan);
+  font-weight: 700;
+  font-size: 0.78rem;
+}
+
+@keyframes bs-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(40, 198, 230, 0.45);
+  }
+  70% {
+    box-shadow: 0 0 0 18px rgba(40, 198, 230, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(40, 198, 230, 0);
+  }
+}
+
+.bs-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 50;
+  padding: 16px;
+}
+
+.bs-modal {
+  background: var(--card);
+  border-radius: var(--radius);
+  padding: 20px;
+  width: min(420px, 92vw);
+  max-height: 90vh;
+  overflow: auto;
+}
+
+/* ===== Phase D — Reports + bottom navigation ===== */
+
+/* Leave room above the fixed bottom nav. */
+.app-shell {
+  padding-bottom: calc(88px + env(safe-area-inset-bottom));
+}
+
+.bottom-nav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 64px;
+  max-width: 480px;
+  margin: 0 auto;
+  background: var(--card);
+  border-top: 1px solid var(--card-2);
+  display: flex;
+  justify-content: space-around;
+  align-items: center;
+  z-index: 40;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.bottom-nav a {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  flex: 1;
+  text-align: center;
+}
+
+/* Segmented tabs to switch report view. */
+.report-tabs {
+  display: flex;
+  background: var(--card-2);
+  border-radius: var(--radius);
+  padding: 4px;
+  gap: 4px;
+}
+
+.report-tabs button {
+  flex: 1;
+  background: transparent;
+  border-radius: 14px;
+  padding: 10px;
+  min-height: 40px;
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.report-tabs button.active {
+  background: var(--cyan);
+  color: var(--bg);
+}
+
+/* ‹ label › range navigation row. */
+.report-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.report-nav button {
+  background: var(--card-2);
+  min-height: 40px;
+  padding: 8px 16px;
+  font-size: 1.3rem;
+  line-height: 1;
+}
+
+/* List view. */
+.list-day-header {
+  color: var(--muted);
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin: 14px 0 6px;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+.list-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  background: var(--card);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  margin-bottom: 8px;
+  border-left: 4px solid var(--card-2);
+}
+
+/* Summary view. */
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+.stat-card {
+  background: var(--card-2);
+  border-radius: var(--radius);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.stat-card .stat-value {
+  font-size: 1.4rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-card .stat-label {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+/* Horizontal scroll container for the week's columns. */
+.chart-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}

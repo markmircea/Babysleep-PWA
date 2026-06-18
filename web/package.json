@@ -1,0 +1,27 @@
+{
+  "name": "babysleep-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^6.26.2",
+    "@tanstack/react-query": "^5.59.0",
+    "@tanstack/react-query-persist-client": "^5.59.0",
+    "@tanstack/query-sync-storage-persister": "^5.59.0"
+  },
+  "devDependencies": {
+    "vite": "^5.4.8",
+    "@vitejs/plugin-react": "^4.3.2",
+    "vite-plugin-pwa": "^0.20.5",
+    "typescript": "^5.6.2",
+    "@types/react": "^18.3.10",
+    "@types/react-dom": "^18.3.0"
+  }
+}

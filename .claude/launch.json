@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "babysleep-api",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "C:/projects/babysleep/server", "run", "dev"],
+      "port": 4000
+    },
+    {
+      "name": "babysleep-web",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "C:/projects/babysleep/web", "run", "dev"],
+      "port": 5173
+    }
+  ]
+}

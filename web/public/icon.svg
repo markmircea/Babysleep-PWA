@@ -1,0 +1,23 @@
+<svg width="512" height="512" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">
+  <rect width="512" height="512" rx="112" fill="#0c1a2b"/>
+  <!-- crescent moon: a cyan disc with a bg-colored disc punched out -->
+  <defs>
+    <mask id="crescent">
+      <rect width="512" height="512" fill="black"/>
+      <circle cx="248" cy="248" r="150" fill="white"/>
+      <circle cx="312" cy="208" r="138" fill="black"/>
+    </mask>
+  </defs>
+  <circle cx="248" cy="248" r="150" fill="#28c6e6" mask="url(#crescent)"/>
+  <!-- teardrop in brand green, nestled by the moon -->
+  <path
+    d="M352 300
+       C352 270 332 252 332 252
+       C332 252 312 270 312 300
+       a20 20 0 1 0 40 0 Z"
+    fill="#a8d84a"/>
+  <!-- a couple of stars -->
+  <circle cx="150" cy="150" r="9" fill="#bfeaf7"/>
+  <circle cx="380" cy="360" r="7" fill="#bfeaf7"/>
+  <circle cx="190" cy="350" r="5" fill="#bfeaf7"/>
+</svg>
