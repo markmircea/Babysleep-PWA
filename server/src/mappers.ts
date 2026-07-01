@@ -34,7 +34,6 @@ export function rowToBaby(row: any): Baby {
     timezone: row.timezone,
     napMode: String(row.nap_mode) as NapMode,
     wwOverrides: ww,
-    eveningThresholdHour: Number(row.evening_threshold_hour),
     settings,
     ageMonths: ageInMonths(dob),
     ageMonthsExact: ageExact,

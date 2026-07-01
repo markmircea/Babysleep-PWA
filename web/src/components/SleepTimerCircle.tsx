@@ -24,15 +24,22 @@ interface SleepTimerCircleProps {
 
 /** Classify a start instant as nap/night the SAME way the server does
  *  (server/src/lib/napType.ts), so the optimistic label matches the committed
- *  session instead of always showing "Nap" then flipping to "Night sleep". */
-function classifyLocal(date: Date, tz: string, eveningHour: number): 'nap' | 'night' {
-  const hourStr = new Intl.DateTimeFormat('en-US', {
+ *  session instead of always showing "Nap" then flipping to "Night sleep".
+ *  Start-only (a brand-new sleep has no end yet), so the past-midnight rule
+ *  the server applies on stop isn't relevant here. */
+function classifyLocal(date: Date, tz: string, earliestBedtime: string): 'nap' | 'night' {
+  const parts = new Intl.DateTimeFormat('en-US', {
     hour: 'numeric',
+    minute: 'numeric',
     hour12: false,
     timeZone: tz,
-  }).format(date);
-  const h = Number(hourStr) % 24;
-  return h >= eveningHour || h < 5 ? 'night' : 'nap';
+  }).formatToParts(date);
+  const h = Number(parts.find((p) => p.type === 'hour')?.value) % 24;
+  const m = Number(parts.find((p) => p.type === 'minute')?.value) || 0;
+  const [eh, em] = earliestBedtime.split(':').map(Number);
+  const earliestMin = (Number.isFinite(eh) ? eh : 19) * 60 + (Number.isFinite(em) ? em : 0);
+  if (h < 5) return 'night';
+  return h * 60 + m >= earliestMin ? 'night' : 'nap';
 }
 
 export function SleepTimerCircle({ babyId }: SleepTimerCircleProps) {
@@ -61,7 +68,7 @@ export function SleepTimerCircle({ babyId }: SleepTimerCircleProps) {
     // Pass the locally-classified type so the optimistic session matches what
     // the server commits (the /start route honors an explicit type).
     const type = baby
-      ? classifyLocal(new Date(), baby.timezone, baby.eveningThresholdHour)
+      ? classifyLocal(new Date(), baby.timezone, baby.settings.targetBedtimeEarliest)
       : undefined;
     start.mutate({ type });
   };

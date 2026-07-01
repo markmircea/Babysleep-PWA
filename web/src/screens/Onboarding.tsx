@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useCreateFamily, useJoinFamily } from '../api/hooks';
 import { ApiError } from '../api/client';
 import type { NapMode } from '../api/types';
+import TimezoneSelect from '../components/TimezoneSelect';
 
 type Mode = 'create' | 'join';
 
@@ -153,14 +154,10 @@ function CreateForm() {
 
       <div className="field">
         <label htmlFor="ob-tz">Time zone</label>
-        <input
-          id="ob-tz"
-          value={timezone}
-          onChange={(e) => setTimezone(e.target.value)}
-          placeholder="America/Los_Angeles"
-          autoComplete="off"
-          required
-        />
+        <TimezoneSelect id="ob-tz" value={timezone} onChange={setTimezone} />
+        <p className="muted" style={{ fontSize: '0.8rem', marginTop: 6 }}>
+          Detected automatically — change only if your baby is in a different zone.
+        </p>
       </div>
 
       <div className="field">

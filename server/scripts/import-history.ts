@@ -83,13 +83,13 @@ async function main() {
   } else {
     const [fr] = await conn.query<any>('INSERT INTO families (name, family_code) VALUES (?, ?)', ['Evie family', 'EVIE01']);
     const [br] = await conn.query<any>(
-      'INSERT INTO babies (family_id, name, dob, timezone, nap_mode, settings, evening_threshold_hour) VALUES (?,?,?,?,?,?,?)',
-      [(fr as any).insertId, 'Evie', '2025-11-02', tz, '3', JSON.stringify(settings), 19]);
+      'INSERT INTO babies (family_id, name, dob, timezone, nap_mode, settings) VALUES (?,?,?,?,?,?)',
+      [(fr as any).insertId, 'Evie', '2025-11-02', tz, '3', JSON.stringify(settings)]);
     babyId = (br as any).insertId;
   }
   await conn.query(
-    'UPDATE babies SET dob=?, timezone=?, nap_mode=?, settings=?, evening_threshold_hour=? WHERE id=?',
-    ['2025-11-02', tz, '3', JSON.stringify(settings), 19, babyId]);
+    'UPDATE babies SET dob=?, timezone=?, nap_mode=?, settings=? WHERE id=?',
+    ['2025-11-02', tz, '3', JSON.stringify(settings), babyId]);
 
   const [targetFam] = await conn.query<any[]>('SELECT family_id FROM babies WHERE id=?', [babyId]);
   const targetFamilyId = targetFam[0].family_id;

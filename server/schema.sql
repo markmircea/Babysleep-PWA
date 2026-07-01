@@ -18,7 +18,6 @@ CREATE TABLE IF NOT EXISTS babies (
   nap_mode               ENUM('2','3') NOT NULL DEFAULT '3',
   ww_overrides           JSON         NULL,
   settings               JSON         NULL,   -- adaptive SweetSpot tunables (BabySettings)
-  evening_threshold_hour TINYINT      NOT NULL DEFAULT 18,
   created_at             DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (family_id) REFERENCES families(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

@@ -7,6 +7,9 @@ import { isoToSql } from './time';
 
 const LEAD_MINUTES = 15; // the "heads-up before" ping
 const CATCH_SECONDS = 300; // fire if a target is up to 5 min in the past (jitter/restart slack)
+const OVERDUE_NUDGE_MIN = 30; // one "still awake / overtired" nudge this long past a missed nap SweetSpot
+const NAP_QUIET_FROM_HOUR = 21; // suppress nap pings overnight (local); bedtime pings are unaffected
+const NAP_QUIET_TO_HOUR = 6;
 let configured = false;
 
 export function configurePush(): boolean {
@@ -104,18 +107,51 @@ async function tick() {
         'SELECT * FROM sleep_sessions WHERE baby_id = ? AND (end_time IS NULL OR start_time >= ?) ORDER BY start_time',
         [baby.id, fromSql],
       );
-      const ss = computeSweetSpot(baby, sessRows.map(rowToSession), baby.napMode);
+      const ss = computeSweetSpot(baby, sessRows.map(rowToSession), baby.napMode, now);
       if (ss.status !== 'predict' || !ss.predictedTime || !ss.nextType) continue;
+
+      // Don't nag with NAP pings overnight (bedtime pings are always allowed).
+      const localHour = now.setZone(baby.timezone).hour;
+      if (
+        ss.nextType === 'nap' &&
+        (localHour >= NAP_QUIET_FROM_HOUR || localHour < NAP_QUIET_TO_HOUR)
+      ) {
+        continue;
+      }
 
       const predicted = DateTime.fromISO(ss.predictedTime, { zone: 'utc' });
       const predForSql = isoToSql(predicted.toISO() as string);
-      const targets: { lead: 0 | 1; at: DateTime }[] = [
-        { lead: 1, at: predicted.minus({ minutes: LEAD_MINUTES }) },
-        { lead: 0, at: predicted },
-      ];
+      const verb = ss.nextType === 'night' ? 'Bedtime' : 'Nap time';
+      const when = predicted.setZone(baby.timezone).toFormat('h:mm a');
 
-      for (const t of targets) {
-        const diff = t.at.diff(now, 'seconds').seconds;
+      type Ping = { isLead: number; at: DateTime; title: string; body: string };
+      const pings: Ping[] = [
+        {
+          isLead: 1,
+          at: predicted.minus({ minutes: LEAD_MINUTES }),
+          title: `${verb} soon — ${baby.name}`,
+          body: `SweetSpot is ${when}. Start winding down.`,
+        },
+        {
+          isLead: 0,
+          at: predicted,
+          title: `${verb} — ${baby.name}`,
+          body: `It's ${baby.name}'s SweetSpot (${when}). Time to put her down.`,
+        },
+      ];
+      // Overdue re-nudge — only for a missed NAP (drifting overtired). A late bedtime
+      // doesn't need a nag. is_lead=2 dedupes it to one send per predicted instant.
+      if (ss.nextType === 'nap') {
+        pings.push({
+          isLead: 2,
+          at: predicted.plus({ minutes: OVERDUE_NUDGE_MIN }),
+          title: `Still awake — ${baby.name}`,
+          body: `${baby.name} is past her SweetSpot (${when}). Settle her now, or aim for an earlier bedtime.`,
+        });
+      }
+
+      for (const p of pings) {
+        const diff = p.at.diff(now, 'seconds').seconds;
         // Fire once the target has arrived, with slack for tick jitter / brief
         // downtime. The unique notification_log key prevents a double-send.
         if (diff > 0 || diff <= -CATCH_SECONDS) continue;
@@ -123,20 +159,14 @@ async function tick() {
         try {
           await query(
             'INSERT INTO notification_log (baby_id, kind, is_lead, predicted_for) VALUES (?, ?, ?, ?)',
-            [baby.id, ss.nextType, t.lead, predForSql],
+            [baby.id, ss.nextType, p.isLead, predForSql],
           );
         } catch (e: any) {
           if (e?.code === 'ER_DUP_ENTRY') continue; // already sent this ping
           throw e;
         }
 
-        const verb = ss.nextType === 'night' ? 'Bedtime' : 'Nap time';
-        const when = predicted.setZone(baby.timezone).toFormat('h:mm a');
-        const title = t.lead ? `${verb} soon — ${baby.name}` : `${verb} — ${baby.name}`;
-        const bodyText = t.lead
-          ? `SweetSpot is ${when}. Start winding down.`
-          : `It's ${baby.name}'s SweetSpot (${when}). Time to put her down.`;
-        await sendToBaby(baby.id, { title, body: bodyText, url: '/' });
+        await sendToBaby(baby.id, { title: p.title, body: p.body, url: '/' });
       }
     } catch (e) {
       console.error('notifier: baby pass failed', e);

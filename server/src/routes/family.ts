@@ -1,7 +1,7 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { query } from '../db';
 import { rowToBaby } from '../mappers';
-import { genToken, genFamilyCode } from '../auth';
+import { genToken, genFamilyCode, requireAuth } from '../auth';
 import { nowSql } from '../lib/time';
 import { Baby } from '../types';
 
@@ -97,6 +97,19 @@ router.post('/family/join', async (req: Request, res: Response, next: NextFuncti
     const babies: Baby[] = babyRows.map(rowToBaby);
 
     res.json({ token, family: { id: family.id, name: family.name }, babies });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/** DELETE /family — permanently delete the caller's family and ALL its data.
+ *  Auth required. Babies, sleep_sessions, devices, push_subscriptions and
+ *  notification_log all cascade off the families row (ON DELETE CASCADE). */
+router.delete('/family', requireAuth, async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const familyId = req.familyId as number;
+    await query('DELETE FROM families WHERE id = ?', [familyId]);
+    res.json({ ok: true });
   } catch (err) {
     next(err);
   }

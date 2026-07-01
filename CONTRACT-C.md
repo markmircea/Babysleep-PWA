@@ -23,7 +23,7 @@ This file already exists with a `wrap()` async helper, `loadOwnedBaby`,
 ADD one route (default export Router already there):
 - `POST /manual` body `{ babyId, startTime, endTime, type? }` (auth; mounted at /api/sleep).
   - 403 if baby not owned. 400 `{error:'invalid_range'}` if endTime <= startTime.
-  - type 'nap'|'night' used as-is; 'auto'/absent → `classifySleep(startTime, baby.timezone, baby.eveningThresholdHour)`.
+  - type 'nap'|'night' used as-is; 'auto'/absent → `classifySleep(startTime, endTime, baby.timezone, baby.settings.targetBedtimeEarliest)`.
   - Insert a COMPLETED session (start + end). Return `201 { session: Session }` via rowToSession.
 Wrap the handler in `wrap(...)` like the others. Do not change other routes.
 

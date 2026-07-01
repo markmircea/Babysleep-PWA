@@ -13,6 +13,36 @@ export function notificationPermission(): NotificationPermission | 'unsupported'
   return isPushSupported() ? Notification.permission : 'unsupported';
 }
 
+/**
+ * True when running as the installed app (Android TWA / standalone PWA) rather
+ * than a normal browser tab. Used to give the right "re-enable notifications"
+ * instructions: an installed app has no address bar, so it points at OS settings.
+ */
+export function isInstalledApp(): boolean {
+  if (typeof window === 'undefined') return false;
+  const mm = (q: string): boolean => {
+    try {
+      return window.matchMedia(q).matches;
+    } catch {
+      return false;
+    }
+  };
+  const standalone =
+    mm('(display-mode: standalone)') ||
+    mm('(display-mode: fullscreen)') ||
+    mm('(display-mode: minimal-ui)');
+  const twa = typeof document !== 'undefined' && document.referrer.startsWith('android-app://');
+  const iosStandalone = (navigator as unknown as { standalone?: boolean }).standalone === true;
+  return standalone || twa || iosStandalone;
+}
+
+/** Context-aware instructions for re-enabling notifications after they were blocked. */
+export function blockedNotificationsMessage(): string {
+  return isInstalledApp()
+    ? 'Notifications are blocked. Open your phone’s Settings → Apps → BabySleep → Notifications, turn them on, then come back and try again.'
+    : 'Notifications are blocked for this site. Tap the icon to the left of the address bar → Permissions → Notifications → Allow, then reload and try again.';
+}
+
 /** Is this device currently subscribed to push? */
 export async function isSubscribed(): Promise<boolean> {
   if (!isPushSupported()) return false;
@@ -36,9 +66,7 @@ export async function enablePush(babyId: number, leadMinutes = 15): Promise<void
   if (!isPushSupported()) throw new Error('Push not supported on this device');
 
   if (Notification.permission === 'denied') {
-    throw new Error(
-      'Notifications are blocked for this site. In Chrome, tap the icon left of the address bar → Permissions → Notifications → Allow, then reload and try again.',
-    );
+    throw new Error(blockedNotificationsMessage());
   }
   const perm = await Notification.requestPermission();
   if (perm !== 'granted') throw new Error('Notification permission was not granted.');

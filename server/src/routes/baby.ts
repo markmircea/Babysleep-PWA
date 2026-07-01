@@ -45,8 +45,7 @@ router.put('/:id', async (req: Request, res: Response, next: NextFunction): Prom
       return;
     }
 
-    const { name, dob, timezone, napMode, wwOverrides, eveningThresholdHour, settings } =
-      req.body || {};
+    const { name, dob, timezone, napMode, wwOverrides, settings } = req.body || {};
 
     if (napMode !== undefined && napMode !== '2' && napMode !== '3') {
       res.status(400).json({ error: 'invalid_nap_mode' });
@@ -76,10 +75,6 @@ router.put('/:id', async (req: Request, res: Response, next: NextFunction): Prom
       // null clears the overrides (revert to age defaults); otherwise store as JSON.
       sets.push('ww_overrides = ?');
       params.push(wwOverrides === null ? null : JSON.stringify(wwOverrides));
-    }
-    if (eveningThresholdHour !== undefined) {
-      sets.push('evening_threshold_hour = ?');
-      params.push(Number(eveningThresholdHour));
     }
     if (settings !== undefined) {
       // Merge partial settings over defaults + whatever is already stored.

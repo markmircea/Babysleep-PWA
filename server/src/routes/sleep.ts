@@ -3,7 +3,7 @@ import { query } from '../db';
 import { familyOwnsBaby } from '../auth';
 import { rowToBaby, rowToSession } from '../mappers';
 import { classifySleep } from '../lib/napType';
-import { isoToSql, nowSql } from '../lib/time';
+import { isoToSql, nowSql, sqlToIso } from '../lib/time';
 import { Baby, SleepType } from '../types';
 
 const router = Router();
@@ -113,8 +113,9 @@ router.post(
     if (requested === 'nap' || requested === 'night') {
       type = requested;
     } else {
-      // 'auto' or absent -> classify from the baby's local start hour.
-      type = classifySleep(startIso, baby.timezone, baby.eveningThresholdHour);
+      // 'auto' or absent -> classify from the start (no end yet; the past-midnight
+      // rule is applied later on stop).
+      type = classifySleep(startIso, null, baby.timezone, baby.settings.targetBedtimeEarliest);
     }
 
     const result = await query<any>(
@@ -160,8 +161,9 @@ router.post(
     if (requested === 'nap' || requested === 'night') {
       type = requested;
     } else {
-      // 'auto' or absent -> classify from the baby's local start hour.
-      type = classifySleep(startIso, baby.timezone, baby.eveningThresholdHour);
+      // 'auto' or absent -> classify from start + end (a sleep that runs past
+      // local midnight counts as the night sleep).
+      type = classifySleep(startIso, endIso, baby.timezone, baby.settings.targetBedtimeEarliest);
     }
 
     const result = await query<any>(
@@ -191,7 +193,28 @@ router.post(
     }
 
     const endSql = req.body?.endTime ? isoToSql(req.body.endTime) : nowSql();
-    await query('UPDATE sleep_sessions SET end_time = ? WHERE id = ?', [endSql, id]);
+
+    // A nap that now runs past local midnight is really the night sleep. Only
+    // ever upgrade nap -> night here; never downgrade an existing night.
+    const sets = ['end_time = ?'];
+    const params: any[] = [endSql];
+    if (row.type === 'nap') {
+      const baby = await loadOwnedBaby(familyId, row.baby_id);
+      if (
+        baby &&
+        classifySleep(
+          sqlToIso(row.start_time),
+          sqlToIso(endSql),
+          baby.timezone,
+          baby.settings.targetBedtimeEarliest,
+        ) === 'night'
+      ) {
+        sets.push('type = ?');
+        params.push('night');
+      }
+    }
+    params.push(id);
+    await query(`UPDATE sleep_sessions SET ${sets.join(', ')} WHERE id = ?`, params);
     const updated = await getSessionRow(id);
     res.json({ session: rowToSession(updated) });
   }),
@@ -231,6 +254,28 @@ router.patch(
       }
       sets.push('type = ?');
       params.push(req.body.type);
+    } else if (row.type === 'nap') {
+      // No explicit type: re-derive from the (possibly edited) times so a nap
+      // pushed at/after bedtime or past local midnight becomes the night sleep.
+      // Upgrade only — never silently downgrade an existing night.
+      const baby = await loadOwnedBaby(familyId, row.baby_id);
+      if (baby) {
+        const startIso =
+          req.body?.startTime !== undefined ? req.body.startTime : sqlToIso(row.start_time);
+        const endIso =
+          req.body?.endTime !== undefined
+            ? req.body.endTime // may be null (cleared)
+            : row.end_time
+              ? sqlToIso(row.end_time)
+              : null;
+        if (
+          classifySleep(startIso, endIso, baby.timezone, baby.settings.targetBedtimeEarliest) ===
+          'night'
+        ) {
+          sets.push('type = ?');
+          params.push('night');
+        }
+      }
     }
 
     if (sets.length > 0) {

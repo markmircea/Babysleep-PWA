@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { useBaby, useUpdateBaby } from '../api/hooks';
+import { useBaby, useUpdateBaby, useDeleteFamily } from '../api/hooks';
 import { getBabyId, getFamilyCode, clearToken } from '../api/client';
 import type { NapMode, WwOverrides } from '../api/types';
 import NotificationsCard from '../components/NotificationsCard';
 import DeviceNameCard from '../components/DeviceNameCard';
+import TimezoneSelect from '../components/TimezoneSelect';
 
 /**
  * Local mirror of server/src/lib/wwTable.ts + interpolate.ts. The server owns
@@ -80,12 +81,25 @@ export default function Settings() {
   const babyId = getBabyId() as number;
   const { data: baby, isLoading, isError } = useBaby(babyId);
   const updateBaby = useUpdateBaby(babyId);
+  const deleteFamily = useDeleteFamily();
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+
+  function onDeleteAll() {
+    if (deleteFamily.isPending) return;
+    deleteFamily.mutate(undefined, {
+      onSuccess: () => {
+        // Wipe all local state (token, baby, family code, cached queries) and
+        // hard-reload to the onboarding screen.
+        localStorage.clear();
+        window.location.replace(import.meta.env.BASE_URL || '/');
+      },
+    });
+  }
 
   const [name, setName] = useState('');
   const [dob, setDob] = useState('');
   const [timezone, setTimezone] = useState('');
   const [napMode, setNapMode] = useState<NapMode>('3');
-  const [eveningThresholdHour, setEveningThresholdHour] = useState<number>(18);
   const [bedEarliest, setBedEarliest] = useState('19:00');
   const [bedLatest, setBedLatest] = useState('20:00');
   const [vitDEnabled, setVitDEnabled] = useState(false);
@@ -101,7 +115,6 @@ export default function Settings() {
     setDob(baby.dob);
     setTimezone(baby.timezone);
     setNapMode(baby.napMode);
-    setEveningThresholdHour(baby.eveningThresholdHour);
     setBedEarliest(baby.settings.targetBedtimeEarliest);
     setBedLatest(baby.settings.targetBedtimeLatest);
     setVitDEnabled(baby.settings.vitaminDEnabled);
@@ -163,7 +176,6 @@ export default function Settings() {
       dob,
       timezone: timezone.trim(),
       napMode,
-      eveningThresholdHour,
       settings: {
         targetBedtimeEarliest: bedEarliest,
         targetBedtimeLatest: bedLatest,
@@ -236,13 +248,7 @@ export default function Settings() {
 
           <div className="field">
             <label htmlFor="set-tz">Time zone</label>
-            <input
-              id="set-tz"
-              value={timezone}
-              onChange={(e) => setTimezone(e.target.value)}
-              autoComplete="off"
-              required
-            />
+            <TimezoneSelect id="set-tz" value={timezone} onChange={setTimezone} />
           </div>
         </div>
 
@@ -268,30 +274,10 @@ export default function Settings() {
           </div>
           <p className="muted set-hint">
             The SweetSpot still computes bedtime from her recent nights + last wake — this just
-            anchors it. A predicted sleep before “Earliest” is treated as a catnap; bedtime is kept
-            within Earliest–Latest.
+            anchors it. “Earliest” is also the nap/night line: a sleep starting before it is a nap
+            (a predicted one before it is a bridging catnap); a sleep at/after it — or one that runs
+            past midnight — counts as night sleep. Bedtime is kept within Earliest–Latest.
           </p>
-
-          <hr className="set-divider" />
-
-          <div className="field">
-            <label htmlFor="set-evening">Evening threshold (hour)</label>
-            <input
-              id="set-evening"
-              type="number"
-              min={0}
-              max={23}
-              value={eveningThresholdHour}
-              onChange={(e) =>
-                setEveningThresholdHour(
-                  Math.max(0, Math.min(23, Number(e.target.value) || 0))
-                )
-              }
-            />
-            <p className="muted set-hint">
-              Sleeps starting at or after this hour count as night sleep.
-            </p>
-          </div>
         </div>
 
         <div className="card">
@@ -444,6 +430,55 @@ export default function Settings() {
         </button>
       </div>
 
+      <div className="card">
+        <h2 className="set-section">Delete all data</h2>
+        <p className="muted set-hint">
+          Permanently deletes this family — {baby.name}'s profile, every sleep
+          record, all devices, and notification subscriptions. This affects everyone
+          sharing the family code and cannot be undone.
+        </p>
+        {!confirmingDelete ? (
+          <button
+            type="button"
+            className="btn-danger btn-block"
+            onClick={() => setConfirmingDelete(true)}
+          >
+            Delete all data
+          </button>
+        ) : (
+          <>
+            <p className="error" role="alert" style={{ marginTop: 0 }}>
+              This permanently erases everything for {baby.name}. Are you sure?
+            </p>
+            <div className="set-delete-confirm">
+              <button
+                type="button"
+                className="btn-ghost btn-block"
+                onClick={() => setConfirmingDelete(false)}
+                disabled={deleteFamily.isPending}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn-danger btn-block"
+                onClick={onDeleteAll}
+                disabled={deleteFamily.isPending}
+              >
+                {deleteFamily.isPending ? 'Deleting…' : 'Yes, delete everything'}
+              </button>
+            </div>
+            {deleteFamily.isError && (
+              <p className="error" role="alert">
+                {deleteFamily.error instanceof Error
+                  ? deleteFamily.error.message
+                  : 'Could not delete data'}
+              </p>
+            )}
+          </>
+        )}
+      </div>
+
       <style>{setStyles}</style>
     </div>
   );
@@ -490,4 +525,5 @@ const setStyles = `
   font-variant-numeric: tabular-nums;
 }
 .set-copy { white-space: nowrap; }
+.set-delete-confirm { display: flex; gap: 10px; }
 `;

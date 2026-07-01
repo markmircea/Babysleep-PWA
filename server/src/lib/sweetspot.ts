@@ -78,16 +78,25 @@ function clampDT(dt: DateTime, lo: DateTime, hi: DateTime): DateTime {
   return dt;
 }
 
+/** A bridging catnap is only worth offering if she could fall asleep and get at
+ *  least this many minutes of nap in BEFORE the earliest target bedtime. Past
+ *  that point a late catnap just pushes bedtime later, so we pivot to bedtime. */
+const MIN_BRIDGE_NAP_MIN = 30;
+
 /**
  * Adaptive SweetSpot predictor.
  *
- *   predicted = lastWake + effectiveWindow[slot]
+ *   predicted = lastWake + effectiveWindow[slot]   (anchored to her last wake)
  *
- * with three adaptive behaviors layered on the age table:
- *   1. learning  — blend Evie's own per-slot medians into the windows.
- *   2. short-nap — shorten the next window after a short nap.
- *   3. bedtime   — decide nap-vs-bedtime against a target bedtime window, offering
- *                  a bridging catnap when the prediction lands too early.
+ * with adaptive behaviors layered on the age table:
+ *   1. learning   — blend Evie's own per-slot medians into the windows.
+ *   2. short-nap  — shorten the next window after a short nap.
+ *   3. bedtime    — decide nap-vs-bedtime against a target bedtime window, offering
+ *                   a bridging catnap when the prediction lands early enough.
+ *   4. time-aware — when a nap window is MISSED (she's awake well past it), stop
+ *                   recommending a stale catnap: pivot to an earlier bedtime once a
+ *                   catnap can no longer fit, and pull bedtime earlier the more
+ *                   overtired she is. `now` drives this (defaults to the clock).
  *
  * `sessions` should include both the recent state and the learning-window history.
  */
@@ -95,6 +104,7 @@ export function computeSweetSpot(
   baby: Baby,
   sessions: Session[],
   napMode: NapMode,
+  now: DateTime = DateTime.utc(),
 ): SweetSpot {
   const settings: BabySettings = baby.settings;
   const tz = baby.timezone;
@@ -213,44 +223,86 @@ export function computeSweetSpot(
   const adjust = (base: number): number => Math.max(base + delta, settings.minWindowMin);
 
   let nextType: 'nap' | 'night';
-  let windowMinutes: number; // wake window to SLEEP ONSET
+  let windowMinutes: number; // wake window to SLEEP ONSET (her IDEAL window)
   let usedSlot: number;
-  let onset: DateTime;
+  let onset: DateTime; // expected sleep ONSET we surface (clamped to "now" when overdue)
+
+  // Bedtime onset: her pre-bed window, capped + clamped to the target evening, then
+  // pulled earlier when she's overtired (awake well past a missed nap window).
+  const computeBedtime = (missedOnset: DateTime | null): { onset: DateTime; win: number } => {
+    const bedRaw = windows[napCount];
+    const win = adjust(Math.min(bedRaw, settings.maxBedtimeWindowMin));
+    let o = clampDT(lastWakeDT.plus({ minutes: win }), targetEarliest, targetLatest);
+    if (bedRaw > settings.maxBedtimeWindowMin)
+      factors.unshift('bedtime kept a little earlier to avoid an overtired night');
+    if (missedOnset) {
+      const overdueMin = Math.max(0, Math.round(now.diff(missedOnset, 'minutes').minutes));
+      const pull = Math.min(
+        Math.round(settings.overtiredFactor * overdueMin),
+        settings.overtiredMaxPullMin,
+      );
+      if (pull > 0) {
+        const pulled = o.minus({ minutes: pull });
+        const clamped = pulled.toMillis() < targetEarliest.toMillis() ? targetEarliest : pulled;
+        // Only claim "earlier" if it actually moved (no-op once already at the earliest).
+        if (clamped.toMillis() < o.toMillis()) {
+          o = clamped;
+          factors.unshift("she's been up well past her nap window, so bedtime's a bit earlier");
+        }
+      }
+    }
+    return { onset: o, win: Math.round(o.diff(lastWakeDT, 'minutes').minutes) };
+  };
+
+  // A nap (scheduled or bridging) is only worth it if she could still get
+  // MIN_BRIDGE_NAP_MIN of sleep in before the earliest bedtime — measured from when
+  // she could ACTUALLY fall asleep (max of the ideal onset and now). Past that, a
+  // late catnap only pushes bedtime later, so we pivot to bedtime instead.
+  const napFits = (idealOnset: DateTime): boolean =>
+    Math.max(idealOnset.toMillis(), now.toMillis()) + MIN_BRIDGE_NAP_MIN * 60_000 <=
+    targetEarliest.toMillis();
 
   if (!isBedtimeSlot) {
     // A scheduled daytime nap.
-    usedSlot = slot;
-    windowMinutes = adjust(windows[slot]);
-    onset = lastWakeDT.plus({ minutes: windowMinutes });
-    nextType = 'nap';
+    const idealWindow = adjust(windows[slot]);
+    const idealOnset = lastWakeDT.plus({ minutes: idealWindow });
+    if (napFits(idealOnset)) {
+      nextType = 'nap';
+      usedSlot = slot;
+      windowMinutes = idealWindow;
+      // Surface "now" once the ideal onset is in the past, so the card says
+      // "put her down now" instead of a stale time that keeps drifting overdue.
+      onset = idealOnset.toMillis() > now.toMillis() ? idealOnset : now;
+    } else {
+      // Missed the nap window this late in the day → head to an earlier bedtime.
+      nextType = 'night';
+      usedSlot = napCount;
+      const b = computeBedtime(idealOnset);
+      onset = b.onset;
+      windowMinutes = b.win;
+      factors.unshift('missed the nap window, so heading to an earlier bedtime');
+    }
   } else {
-    // Bedtime slot: offer a bridging CATNAP (nap-length window) when it would land
-    // before the bedtime window; otherwise BEDTIME (capped pre-bed window, anchored).
+    // Bedtime slot: offer a bridging CATNAP (nap-length window) while one could still
+    // fit before the bedtime window; otherwise BEDTIME (capped, clamped, overtired-pulled).
     const napSlot = Math.max(0, napCount - 1);
     const catnapWindow = adjust(windows[napSlot]);
     const catnapOnset = lastWakeDT.plus({ minutes: catnapWindow });
-    const overBudget = napsToday >= napCount + settings.maxBridgingNaps;
 
-    if (!overBudget && catnapOnset.toMillis() < targetEarliest.toMillis()) {
+    if (napFits(catnapOnset)) {
       nextType = 'nap';
       usedSlot = napSlot;
       windowMinutes = catnapWindow;
-      onset = catnapOnset;
+      onset = catnapOnset.toMillis() > now.toMillis() ? catnapOnset : now;
       factors.unshift('a short catnap to bridge to bedtime');
     } else {
       nextType = 'night';
       usedSlot = napCount;
-      const bedRaw = windows[napCount];
-      windowMinutes = adjust(Math.min(bedRaw, settings.maxBedtimeWindowMin));
-      onset = clampDT(lastWakeDT.plus({ minutes: windowMinutes }), targetEarliest, targetLatest);
-      if (bedRaw > settings.maxBedtimeWindowMin)
-        factors.unshift('bedtime kept a little earlier to avoid an overtired night');
-      if (overBudget) factors.unshift('enough daytime sleep — heading to bedtime next');
+      const b = computeBedtime(catnapOnset);
+      onset = b.onset;
+      windowMinutes = b.win;
     }
   }
-
-  // Keep windowMinutes consistent with the final onset (e.g. after a bedtime clamp).
-  windowMinutes = Math.round(onset.diff(lastWakeDT, 'minutes').minutes);
 
   // SweetSpot = when to START putting her down: onset minus her settling time.
   const settlingMinutes = nextType === 'night' ? settings.nightSettlingMin : settings.napSettlingMin;

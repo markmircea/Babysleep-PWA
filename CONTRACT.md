@@ -9,9 +9,9 @@ Already written by hand (DO NOT recreate — read them, conform to them):
 - `server/src/types.ts`         (domain types — mirror in web)
 - `server/src/mappers.ts`       (`rowToBaby`, `rowToSession`)
 - `server/src/lib/time.ts`      (`ageInMonths`, `localHour`, `isoToSql`, `sqlToIso`, `nowSql`, `nowIso`)
-- `server/src/lib/napType.ts`   (`classifySleep(startIso, tz, eveningThresholdHour)`)
+- `server/src/lib/napType.ts`   (`classifySleep(startIso, endIso|null, tz, settings.targetBedtimeEarliest)`)
 - `server/src/lib/wwTable.ts`   (`WW_TABLE`, `defaultWindowsForAge(ageMonths)`)
-- `server/src/lib/sweetspot.ts` (`computeSweetSpot(baby, sessions, napMode)`, `windowsFor`)
+- `server/src/lib/sweetspot.ts` (`computeSweetSpot(baby, sessions, napMode, now?)`, `windowsFor`)
 
 ## Rules
 - Each agent owns a DISJOINT set of files. Never edit a file another agent owns.
@@ -83,7 +83,7 @@ A global error handler returning `500 {error:'server_error'}`.
 
 **`server/src/routes/baby.ts`** (auth; mounted at `/api/baby`)
 - `GET /:id` → `Baby` (404 if not owned by req.familyId).
-- `PUT /:id` body `{ name?, dob?, timezone?, napMode?, wwOverrides?, eveningThresholdHour? }`
+- `PUT /:id` body `{ name?, dob?, timezone?, napMode?, wwOverrides?, settings? }`
   → updated `Baby`. `wwOverrides` may be `null` to clear (revert to age defaults).
   Persist wwOverrides as JSON. Validate napMode ∈ {'2','3'}.
 
@@ -95,7 +95,8 @@ All endpoints must verify the baby belongs to req.familyId (`familyOwnsBaby`) �
 - `POST /start` body `{ babyId, startTime?, type? }`. Reject (409 `{error:'already_active'}`)
   if an active session exists. `startTime` defaults to now (use `nowSql`/`isoToSql`).
   `type`: 'nap' | 'night' | 'auto' (default 'auto' → `classifySleep` using the baby's tz +
-  eveningThresholdHour). Insert, return `201 { session: Session }`.
+  `settings.targetBedtimeEarliest`; end is null on start so the past-midnight rule applies on stop).
+  Insert, return `201 { session: Session }`.
 - `POST /:id/stop` body `{ endTime? }` → close the session (set end_time, default now).
   404 if not found / not owned; 409 if already stopped. Return `{ session: Session }`.
 - `PATCH /:id` body `{ startTime?, endTime?, type? }` → `{ session: Session }`.
@@ -106,7 +107,8 @@ Convert incoming ISO via `isoToSql`; build responses via `rowToSession`.
 - `GET /sweetspot?babyId=&napMode=` → `SweetSpot`.
   Load baby (`rowToBaby`) — 404/403 as needed. `napMode` optional; default to the
   baby's stored napMode. Load recent sessions (last ~36h, `rowToSession`) and return
-  `computeSweetSpot(baby, sessions, napMode)`.
+  `computeSweetSpot(baby, sessions, napMode)` (the optional 4th arg `now` defaults to
+  the live clock; the predictor is time-aware — it pivots a missed nap to bedtime).
 
 ---
 
@@ -224,7 +226,7 @@ Branded SweetSpot pill styling (green/cyan accent).
 Segmented control: "2-nap day" | "3-nap day". Controlled via `value`/`onChange(NapMode)`.
 
 ### `web/src/screens/Settings.tsx`
-Uses `useBaby` + `useUpdateBaby`. Edit: name, DOB, timezone, napMode, eveningThresholdHour,
+Uses `useBaby` + `useUpdateBaby`. Edit: name, DOB, timezone, napMode, bedtime earliest/latest,
 and a wake-window editor (numeric minute inputs for the active schedule; prefill from
 `baby.wwOverrides ?? defaults`; a "reset to age defaults" sets wwOverrides=null). Show the
 family code with a copy button. A "Sign out this device" → clearToken + reload.

@@ -56,7 +56,6 @@ export type UpdateBabyInput = Partial<{
   timezone: string;
   napMode: NapMode;
   wwOverrides: Baby['wwOverrides'];
-  eveningThresholdHour: number;
   settings: Partial<Baby['settings']>;
 }>;
 
@@ -90,6 +89,13 @@ export function useJoinFamily() {
       if (data.babies.length > 0) setBabyId(data.babies[0].id);
       setFamilyCode(input.familyCode.trim().toUpperCase());
     },
+  });
+}
+
+/** Permanently delete the caller's family and all its data (account deletion). */
+export function useDeleteFamily() {
+  return useMutation<{ ok: boolean }, Error, void>({
+    mutationFn: () => apiFetch<{ ok: boolean }>('/api/family', { method: 'DELETE' }),
   });
 }
 

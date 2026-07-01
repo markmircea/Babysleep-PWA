@@ -21,7 +21,6 @@ export interface BabySettings {
   shortNapFactor: number;
   shortNapMaxShortenMin: number;
   minWindowMin: number;
-  maxBridgingNaps: number;
   napSettlingMin: number;
   nightSettlingMin: number;
   maxBedtimeWindowMin: number;
@@ -34,6 +33,8 @@ export interface BabySettings {
   dayDebtFactor: number;
   lastNightFactor: number;
   maxAdjustMin: number;
+  overtiredFactor: number;
+  overtiredMaxPullMin: number;
   vitaminDEnabled: boolean;      // daily Vitamin D (Vigantol) reminder, family-wide
   vitaminDTime: string;          // "HH:MM" local time for the reminder
 }
@@ -45,7 +46,6 @@ export const DEFAULT_SETTINGS: BabySettings = {
   shortNapFactor: 0.8,
   shortNapMaxShortenMin: 45,
   minWindowMin: 45,
-  maxBridgingNaps: 1,
   napSettlingMin: 15,
   nightSettlingMin: 30,
   maxBedtimeWindowMin: 195,
@@ -58,6 +58,8 @@ export const DEFAULT_SETTINGS: BabySettings = {
   dayDebtFactor: 0.2,
   lastNightFactor: 0.1,
   maxAdjustMin: 30,
+  overtiredFactor: 0.25,
+  overtiredMaxPullMin: 30,
   vitaminDEnabled: false,
   vitaminDTime: '09:00',
 };
@@ -69,7 +71,6 @@ export interface Baby {
   timezone: string;            // IANA, e.g. "America/Los_Angeles"
   napMode: NapMode;
   wwOverrides: WwOverrides | null;
-  eveningThresholdHour: number; // local hour [0-23]; sleeps starting >= this (or < 5am) are 'night'
   settings: BabySettings;       // merged with DEFAULT_SETTINGS server-side
   ageMonths: number;            // whole months from dob (for display)
   ageMonthsExact: number;       // fractional months from dob (for age-based calc)
